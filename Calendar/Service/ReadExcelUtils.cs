@@ -32,12 +32,12 @@ public static class ReadExcelUtils
                 {
                     foreach (Row row in worksheet.Cells.Rows)
                     {
-                        if(row.Index == 0) continue;
+                        if (row.Index == 0) continue;
                         if (!position.Any())
                         {
                             foreach (Cell cell in row)
                             {
-                                if(string.IsNullOrEmpty(cell.StringValue)) continue;
+                                if (string.IsNullOrEmpty(cell.StringValue)) continue;
                                 var day = cell.StringValue.Split('(')[0].Trim();
                                 var dayTime = GetTimeInSheet(worksheet.Name).GetTime(day);
                                 position.TryAdd(cell.Column, new ShiftTime
@@ -54,7 +54,8 @@ public static class ReadExcelUtils
                                 try
                                 {
                                     if (cell.Column < 2) continue;
-                                    if (GetMergedValue(worksheet, cell).EqualsIgnoreCase("Lịch đăng kí toàn bộ nhân viên")) goto EndLoop;
+                                    if (GetMergedValue(worksheet, cell)
+                                        .EqualsIgnoreCase("Lịch đăng kí toàn bộ nhân viên")) goto EndLoop;
                                     var location = GetMergedValue(worksheet, row[0]);
                                     var shift = GetMergedValue(worksheet, row[1]);
                                     var registration = new Registration();
@@ -81,7 +82,8 @@ public static class ReadExcelUtils
                             }
                         }
                     }
-                    EndLoop: 
+
+                    EndLoop:
                     _logger.Info($"In sheet {worksheet.Name} continue next sheet in file path {pathFile}");
                 }
             }
@@ -97,13 +99,14 @@ public static class ReadExcelUtils
     {
         var name = string.Empty;
         Employee employee = null;
-       
+
         if (value.Contains(']'))
         {
             name = value.Split(']', StringSplitOptions.RemoveEmptyEntries)[0].Replace("[", string.Empty).Trim();
             employee = employees.FirstOrDefault(e =>
                 e.ID.EqualsIgnoreCase(name));
-        } else
+        }
+        else
         {
             name = value.Split(':')[0].Trim();
             employee = employees.FirstOrDefault(e =>
@@ -179,6 +182,7 @@ public static class ReadExcelUtils
             ? time
             : DateTime.MinValue;
     }
+
     private static DateTime? GetTimeInTitle(this string title)
     {
         return DateTime.TryParseExact(title,
@@ -188,6 +192,7 @@ public static class ReadExcelUtils
             ? time
             : DateTime.MinValue;
     }
+
     private static bool IsCalendarNeedRead(Worksheet sheet, DateTime? startDate, DateTime? endDate)
     {
         var dateInCalendar = GetTimeInSheet(sheet.Name);
@@ -198,12 +203,12 @@ public static class ReadExcelUtils
     }
 
     public static (string, List<Registration>) ReadFile(string path, List<Employee> employees, List<Location> locations,
-        DateTime? date, List<Registration> registrationWrong)
+        DateTime? date)
     {
         var result = new List<Registration>();
         var pathFileRead = "";
         foreach (var pathFile in Directory.GetFiles(path, "*.xls*", SearchOption.TopDirectoryOnly))
-        {            
+        {
             _logger.Info($"Begin read file path {pathFile}");
             var workbook = new Workbook(pathFile);
             foreach (var worksheet in workbook.Worksheets)
@@ -227,90 +232,212 @@ public static class ReadExcelUtils
                         }
                         else
                         {
+                            #region New logic
+
                             var instance =
                                 CommonMethod.GetPropertyInstance(worksheet.Name, row, position) as Registration;
                             instance.Index = row.Index;
-                            var listEmployee = employees.Where(x => x.Name.EqualsNameIgnoreCase(instance.Name));
-                            Employee employee = null;
+                            var employee = employees.FirstOrDefault(x => x.Name.EqualsIgnoreCase(instance.Name));
                             var name = string.Empty;
-                            if (!listEmployee.Any())
+                            if (employee == null)
                             {
                                 instance.Status = RegistrationStatus.ValidateFail;
                                 instance.ErrorMessage = string.Format(ErrorMessage.NoFindEmployee, instance.Name);
-                                registrationWrong.Add(instance);
                                 continue;
                             }
 
-                            if (listEmployee.Count() == 1)
-                            {
-                                employee = listEmployee.FirstOrDefault();
-                                name = employee.Name.GetLastName();
-                            }
-                            else
-                            {
-                                employee = employees.FirstOrDefault(x => x.Name.EqualsIgnoreCase(instance.Name));
-                                name = $"[{employee.ID}]{employee.Name.GetLastName()}";
-                            }
+                            name = employee.Name.GetLastName();
 
-                            var location = locations.FirstOrDefault(x =>
-                                x.LocationId.EqualsIgnoreCase(employee?.Location) && x.Shift.Equals(instance.Shift));
                             if (string.IsNullOrEmpty(instance.Location))
                             {
-                                if (location == null)
-                                {
-                                    instance.Status = RegistrationStatus.ValidateFail;
-                                    instance.ErrorMessage = string.Format(ErrorMessage.NoGetSchedule, instance.Shift,
-                                        instance.Name, instance.Location);
-                                    registrationWrong.Add(instance);
-                                    continue;
-                                }
-
-                                instance.Location = location.LocationId;
+                                instance.Location = employee.Location;
                             }
-
-                            if (!employee.Location.Equals(instance.Location))
+                            else if (!instance.Location.EqualsIgnoreCase(employee.Location))
                             {
                                 instance.Status = RegistrationStatus.ChangeLocation;
                                 name = $"[{employee.ID}]{employee.Name.GetLastName()}";
-                                location = locations.FirstOrDefault(x =>
-                                    x.LocationId.EqualsIgnoreCase(instance?.Location) &&
-                                    x.Shift.Equals(instance.Shift));
                             }
 
-
                             instance.Name = name;
-                            if (instance.EndTime == DateTime.MinValue && instance.StartTime == DateTime.MinValue)
+                            if (string.IsNullOrEmpty(instance.Shift))
                             {
-                                if (location != null)
+                                var locationInner =
+                                    locations.Where(x => x.LocationId.EqualsIgnoreCase(instance.Location));
+
+                                foreach (var location in locationInner)
+                                {
+                                    var instanceClone = instance.Clone();
+                                    instanceClone.Shift = location.Shift;
+                                    if (instanceClone.EndTime == DateTime.MinValue &&
+                                        instanceClone.StartTime == DateTime.MinValue)
+                                    {
+                                        if (location != null)
+                                        {
+                                            instanceClone.ID = employee.ID;
+                                            instanceClone.DateWorked = date.GetTime(instanceClone.Weekday);
+                                            instanceClone.EndTime = new DateTime(instanceClone.DateWorked.Year,
+                                                instanceClone.DateWorked.Month,
+                                                instanceClone.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
+                                                location.EndTime.Second);
+                                            instanceClone.StartTime = new DateTime(instanceClone.DateWorked.Year,
+                                                instanceClone.DateWorked.Month,
+                                                instanceClone.DateWorked.Day, location.StartTime.Hour,
+                                                location.StartTime.Minute,
+                                                location.StartTime.Second);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        instanceClone.ID = employee.ID;
+                                        instanceClone.DateWorked = date.GetTime(instanceClone.Weekday);
+                                        instanceClone.EndTime = new DateTime(instanceClone.DateWorked.Year,
+                                            instanceClone.DateWorked.Month,
+                                            instanceClone.DateWorked.Day, instanceClone.EndTime.Hour, instanceClone.EndTime.Minute,
+                                            instanceClone.EndTime.Second);
+                                        instanceClone.StartTime = new DateTime(instanceClone.DateWorked.Year,
+                                            instanceClone.DateWorked.Month,
+                                            instanceClone.DateWorked.Day, instanceClone.StartTime.Hour, instanceClone.StartTime.Minute,
+                                            instanceClone.StartTime.Second);
+                                        if (location != null &&
+                                            (!location.StartTime.IsCompareTime(instanceClone.StartTime) ||
+                                             !location.EndTime.IsCompareTime(instanceClone.EndTime)))
+                                        {
+                                            instanceClone.Status = RegistrationStatus.BreakShift;
+                                        }
+                                    }
+
+                                    result.Add(instanceClone);
+                                }
+                            }
+                            else
+                            {
+                                var location = locations.FirstOrDefault(x =>
+                                    x.LocationId.EqualsIgnoreCase(instance.Location) && x.Shift.Equals(instance.Shift));
+                                if (instance.EndTime == DateTime.MinValue && instance.StartTime == DateTime.MinValue)
+                                {
+                                    if (location != null)
+                                    {
+                                        instance.ID = employee.ID;
+                                        instance.DateWorked = date.GetTime(instance.Weekday);
+                                        instance.EndTime = new DateTime(instance.DateWorked.Year,
+                                            instance.DateWorked.Month,
+                                            instance.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
+                                            location.EndTime.Second);
+                                        instance.StartTime = new DateTime(instance.DateWorked.Year,
+                                            instance.DateWorked.Month,
+                                            instance.DateWorked.Day, location.StartTime.Hour, location.StartTime.Minute,
+                                            location.StartTime.Second);
+                                    }
+                                }
+                                else
                                 {
                                     instance.ID = employee.ID;
                                     instance.DateWorked = date.GetTime(instance.Weekday);
                                     instance.EndTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
-                                        instance.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
-                                        location.EndTime.Second);
+                                        instance.DateWorked.Day, instance.EndTime.Hour, instance.EndTime.Minute,
+                                        instance.EndTime.Second);
                                     instance.StartTime = new DateTime(instance.DateWorked.Year,
                                         instance.DateWorked.Month,
-                                        instance.DateWorked.Day, location.StartTime.Hour, location.StartTime.Minute,
-                                        location.StartTime.Second);
+                                        instance.DateWorked.Day, instance.StartTime.Hour, instance.StartTime.Minute,
+                                        instance.StartTime.Second);
+                                    if (location != null && (!location.StartTime.IsCompareTime(instance.StartTime) ||
+                                                             !location.EndTime.IsCompareTime(instance.EndTime)))
+                                    {
+                                        instance.Status = RegistrationStatus.BreakShift;
+                                    }
                                 }
-                            }
-                            else
-                            {
-                                instance.ID = employee.ID;
-                                instance.DateWorked = date.GetTime(instance.Weekday);
-                                instance.EndTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
-                                    instance.DateWorked.Day, instance.EndTime.Hour, instance.EndTime.Minute,
-                                    instance.EndTime.Second);
-                                instance.StartTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
-                                    instance.DateWorked.Day, instance.StartTime.Hour, instance.StartTime.Minute,
-                                    instance.StartTime.Second);
-                                if (location != null && (location.StartTime != instance.StartTime || location.EndTime != instance.EndTime))
-                                {
-                                    instance.Status =  RegistrationStatus.BreakShift;
-                                }
+
+                                result.Add(instance);
                             }
 
-                            result.Add(instance);
+                            #endregion
+
+                            #region old logic
+
+                            // var instance = CommonMethod.GetPropertyInstance(worksheet.Name, row, position) as Registration;
+                            // instance.Index = row.Index;
+                            // var listEmployee = employees.Where(x => x.Name.EqualsNameIgnoreCase(instance.Name));
+                            // Employee employee = null;
+                            // var name = string.Empty;
+                            // if (!listEmployee.Any())
+                            // {
+                            //     instance.Status = RegistrationStatus.ValidateFail;
+                            //     instance.ErrorMessage = string.Format(ErrorMessage.NoFindEmployee, instance.Name);
+                            //     continue;
+                            // }
+                            //
+                            // if (listEmployee.Count() == 1)
+                            // {
+                            //     employee = listEmployee.FirstOrDefault();
+                            //     name = employee.Name.GetLastName();
+                            // }
+                            // else
+                            // {
+                            //     employee = employees.FirstOrDefault(x => x.Name.EqualsIgnoreCase(instance.Name));
+                            //     name = $"[{employee.ID}]{employee.Name.GetLastName()}";
+                            // }
+                            //
+                            // var location = locations.FirstOrDefault(x =>
+                            //     x.LocationId.EqualsIgnoreCase(employee?.Location) && x.Shift.Equals(instance.Shift));
+                            // if (string.IsNullOrEmpty(instance.Location))
+                            // {
+                            //     if (location == null)
+                            //     {
+                            //         instance.Status = RegistrationStatus.ValidateFail;
+                            //         instance.ErrorMessage = string.Format(ErrorMessage.NoGetSchedule, instance.Shift,
+                            //             instance.Name, instance.Location);
+                            //         continue;
+                            //     }
+                            //
+                            //     instance.Location = location.LocationId;
+                            // }
+                            //
+                            // if (!employee.Location.Equals(instance.Location))
+                            // {
+                            //     instance.Status = RegistrationStatus.ChangeLocation;
+                            //     name = $"[{employee.ID}]{employee.Name.GetLastName()}";
+                            //     location = locations.FirstOrDefault(x =>
+                            //         x.LocationId.EqualsIgnoreCase(instance?.Location) &&
+                            //         x.Shift.Equals(instance.Shift));
+                            // }
+                            //
+                            //
+                            // instance.Name = name;
+                            // if (instance.EndTime == DateTime.MinValue && instance.StartTime == DateTime.MinValue)
+                            // {
+                            //     if (location != null)
+                            //     {
+                            //         instance.ID = employee.ID;
+                            //         instance.DateWorked = date.GetTime(instance.Weekday);
+                            //         instance.EndTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
+                            //             instance.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
+                            //             location.EndTime.Second);
+                            //         instance.StartTime = new DateTime(instance.DateWorked.Year,
+                            //             instance.DateWorked.Month,
+                            //             instance.DateWorked.Day, location.StartTime.Hour, location.StartTime.Minute,
+                            //             location.StartTime.Second);
+                            //     }
+                            // }
+                            // else
+                            // {
+                            //     instance.ID = employee.ID;
+                            //     instance.DateWorked = date.GetTime(instance.Weekday);
+                            //     instance.EndTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
+                            //         instance.DateWorked.Day, instance.EndTime.Hour, instance.EndTime.Minute,
+                            //         instance.EndTime.Second);
+                            //     instance.StartTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
+                            //         instance.DateWorked.Day, instance.StartTime.Hour, instance.StartTime.Minute,
+                            //         instance.StartTime.Second);
+                            //     if (location != null && (location.StartTime != instance.StartTime || location.EndTime != instance.EndTime))
+                            //     {
+                            //         instance.Status =  RegistrationStatus.BreakShift;
+                            //     }
+                            // }
+                            //
+                            // result.Add(instance);
+                            //
+
+                            #endregion
                         }
                     }
                     catch (Exception e)
@@ -319,6 +446,7 @@ public static class ReadExcelUtils
                             $"Error when ReadFile, file path {pathFile}, sheet {worksheet.Name}, row {row.Index}. Error : {e}");
                     }
                 }
+
                 _logger.Info($"End read file path {pathFile}");
                 pathFileRead = pathFile;
             }
@@ -400,10 +528,11 @@ public static class ReadExcelUtils
         var worksheet = CheckWorkSheet(workbook, $"{NAMECALENDAR}-{time:ddMMyyyy}");
         var indexColumn = 1;
         var indexRow = 2;
-        
+
         #region Lịch sử dụng đã sắp xếp
+
         worksheet.Cells[0, 0].PutValue("Lịch đăng kí chính thức");
-        worksheet.Cells[0, 0].SetStyle(GetStyle(  worksheet.Cells[0, 0]));
+        worksheet.Cells[0, 0].SetStyle(GetStyle(worksheet.Cells[0, 0]));
         worksheet.Cells.Merge(0, 0, 1, weekDate.Count + 2);
         foreach (var (location, shift) in locationDic)
         {
@@ -419,38 +548,49 @@ public static class ReadExcelUtils
                     {
                         foreach (var work in shiftWeek)
                         {
-                            foreach (var registration in work.Registrations.Where(i => i.Status == RegistrationStatus.Ok))
+                            foreach (var registration in
+                                     work.Registrations.Where(i => i.Status == RegistrationStatus.Ok))
                             {
                                 Cell cell = worksheet.Cells[row++, position.weekPosion[work.WeekDay]];
                                 cell.PutValue(registration.ConvertDataToDisplay());
                                 var employee = employees.FirstOrDefault(e => e.ID == registration.ID);
-                                if(!registration.Location.EqualsIgnoreCase(employee.Location)) cell.SetStyle(GetStyle(cell,isCenter: false, CHANGELOCATION));
+                                if (!registration.Location.EqualsIgnoreCase(employee.Location))
+                                    cell.SetStyle(GetStyle(cell, isCenter: false, CHANGELOCATION));
                                 if (!registration.StartTime.IsCompareTime(item.Value.StartTime) ||
                                     !registration.EndTime.IsCompareTime(item.Value.EndTime))
                                 {
-                                    cell.SetStyle(GetStyle(cell,isCenter: false, BREAKSHIFT));
+                                    cell.SetStyle(GetStyle(cell, isCenter: false, BREAKSHIFT));
                                 }
                             }
                         }
                     }
                 }
             }
+
             worksheet.AutoFitColumns();
             worksheet.AutoFitRows();
         }
-        BorderRange(workbook,$"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{indexRow}", worksheet.Index);
+
+        BorderRange(workbook,
+            $"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{indexRow}",
+            worksheet.Index);
+
         #endregion
-        
+
         #region Lịch đăng kí làm việc kể cả không được sử dụng
+
         worksheet.Cells[indexRow + 2, 0].PutValue("Lịch đăng kí toàn bộ nhân viên");
-        worksheet.Cells[indexRow + 2, 0].SetStyle(GetStyle( worksheet.Cells[indexRow + 2, 0]));
-        worksheet.Cells.Merge(indexRow  + 2, 0, 1, weekDate.Count + 2);
-        BorderRange(workbook,$"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{indexRow}", worksheet.Index);
+        worksheet.Cells[indexRow + 2, 0].SetStyle(GetStyle(worksheet.Cells[indexRow + 2, 0]));
+        worksheet.Cells.Merge(indexRow + 2, 0, 1, weekDate.Count + 2);
+        BorderRange(workbook,
+            $"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{indexRow}",
+            worksheet.Index);
         indexRow += 3;
         var title = indexRow;
         foreach (var (location, shift) in locationDic)
         {
-            var position = WriteTitleAll(workbook,worksheet.Index, weekDate, shift, location, time, indexColumn,locationCalendar,title, ref indexRow);
+            var position = WriteTitleAll(workbook, worksheet.Index, weekDate, shift, location, time, indexColumn,
+                locationCalendar, title, ref indexRow);
             foreach (var dayInWeek in weekDate)
             {
                 foreach (var item in shift)
@@ -467,12 +607,14 @@ public static class ReadExcelUtils
                                 var cell = worksheet.Cells[row++, position.weekPosion[work.WeekDay]];
                                 cell.PutValue(registration.ConvertDataToDisplay());
                                 var employee = employees.FirstOrDefault(e => e.ID == registration.ID);
-                                if(!registration.Location.EqualsIgnoreCase(employee.Location)) cell.SetStyle(GetStyle(cell,isCenter: false, CHANGELOCATION));
-                                if(registration.Status == RegistrationStatus.NotUse) cell.SetStyle(GetStyle(cell,isCenter: false, NOTUSE));
+                                if (!registration.Location.EqualsIgnoreCase(employee.Location))
+                                    cell.SetStyle(GetStyle(cell, isCenter: false, CHANGELOCATION));
+                                if (registration.Status == RegistrationStatus.NotUse)
+                                    cell.SetStyle(GetStyle(cell, isCenter: false, NOTUSE));
                                 if (!registration.StartTime.IsCompareTime(item.Value.StartTime) ||
                                     !registration.EndTime.IsCompareTime(item.Value.EndTime))
                                 {
-                                    cell.SetStyle(GetStyle(cell,isCenter: false, BREAKSHIFT));
+                                    cell.SetStyle(GetStyle(cell, isCenter: false, BREAKSHIFT));
                                 }
                             }
                         }
@@ -482,8 +624,9 @@ public static class ReadExcelUtils
         }
 
         #endregion
-        
+
         #region In toàn bộ lịch đa đăng kí
+
         var rowRegistrationNoUse = indexRow + 2;
         var array = new ArrayList
         {
@@ -495,13 +638,14 @@ public static class ReadExcelUtils
             "Location",
             "Status"
         };
- 
+
         worksheet.Cells[rowRegistrationNoUse, 0].PutValue("Trạng thái đăng kí sử dụng");
         worksheet.Cells[rowRegistrationNoUse, 0].SetStyle(GetStyle(worksheet.Cells[0, 0]));
         worksheet.Cells.Merge(rowRegistrationNoUse++, 0, 1, array.Count);
         var beginSchedule = rowRegistrationNoUse;
         worksheet.Cells.ImportArrayList(array, rowRegistrationNoUse++, 0, false);
-        foreach (var registration in listNoRegistration.OrderBy(i => i.Weekday).ThenBy(i => i.Shift).ThenBy(i => i.Location).ToList())
+        foreach (var registration in listNoRegistration.OrderBy(i => i.Weekday).ThenBy(i => i.Shift)
+                     .ThenBy(i => i.Location).ToList())
         {
             try
             {
@@ -512,30 +656,42 @@ public static class ReadExcelUtils
                     employee.Name,
                     registration.Weekday,
                     registration.Shift,
-                    !registration.StartTime.IsCompareTime(location.StartTime)||!registration.EndTime.IsCompareTime(location.EndTime) ?  $"{registration.StartTime.Hour:00}:{registration.StartTime.Minute:00}" : string.Empty ,
-                    !registration.StartTime.IsCompareTime(location.StartTime)|| !registration.EndTime.IsCompareTime(location.EndTime) ? $"{registration.EndTime.Hour:00}:{registration.EndTime.Minute:00}": string.Empty,
-                    employee.Location.EqualsIgnoreCase(registration.Location) ? string.Empty: registration.Location,
+                    !registration.StartTime.IsCompareTime(location.StartTime) ||
+                    !registration.EndTime.IsCompareTime(location.EndTime)
+                        ? $"{registration.StartTime.Hour:00}:{registration.StartTime.Minute:00}"
+                        : string.Empty,
+                    !registration.StartTime.IsCompareTime(location.StartTime) ||
+                    !registration.EndTime.IsCompareTime(location.EndTime)
+                        ? $"{registration.EndTime.Hour:00}:{registration.EndTime.Minute:00}"
+                        : string.Empty,
+                    employee.Location.EqualsIgnoreCase(registration.Location) ? string.Empty : registration.Location,
                     registration.Status.ToString()
                 };
                 worksheet.Cells.ImportArrayList(innerArray, rowRegistrationNoUse++, 0, false);
             }
             catch (Exception e)
             {
-              _logger.Error($"Error while import Trạng thái đăng kí sử dụng, registration {registration.ID}, location {registration.Location}, shift {registration.Shift}, Error {e} ");
+                _logger.Error(
+                    $"Error while import Trạng thái đăng kí sử dụng, registration {registration.ID}, location {registration.Location}, shift {registration.Shift}, Error {e} ");
             }
         }
+
         #endregion
-        BorderRange(workbook,$"{CellsHelper.ColumnIndexToName(0)}{beginSchedule}:{CellsHelper.ColumnIndexToName(array.Count - 1)}{rowRegistrationNoUse}", worksheet.Index);
+
+        BorderRange(workbook,
+            $"{CellsHelper.ColumnIndexToName(0)}{beginSchedule}:{CellsHelper.ColumnIndexToName(array.Count - 1)}{rowRegistrationNoUse}",
+            worksheet.Index);
 
         worksheet.AutoFitRows();
         worksheet.AutoFitColumns();
         workbook.Save(path);
     }
-  
+
     private static (Dictionary<string, int> weekPosion, Dictionary<string, Dictionary<string, int>> locationShift)
-        WriteTitleAll(Workbook workbook,int indexSheet, List<string> weekDate,
+        WriteTitleAll(Workbook workbook, int indexSheet, List<string> weekDate,
             Dictionary<string, Location> shift, string location, DateTime? time, int columnBegin,
-            Dictionary<string, Dictionary<string, Dictionary<string, List<WorkCalendar>>>> locationCalendar, int rowTitle,
+            Dictionary<string, Dictionary<string, Dictionary<string, List<WorkCalendar>>>> locationCalendar,
+            int rowTitle,
             ref int rowBegin)
     {
         var worksheet = workbook.Worksheets[indexSheet];
@@ -549,12 +705,13 @@ public static class ReadExcelUtils
             weekPosition.TryAdd(weekDate[i], startColumn + i);
             cell.SetStyle(GetStyle(cell));
         }
+
         rowBegin++;
-        var startRow = rowBegin ;
+        var startRow = rowBegin;
         List<WorkCalendar> calendars = locationCalendar
-            .SelectMany(loc => loc.Value.Values)      // weekday
-            .SelectMany(week => week.Values)           // shift
-            .SelectMany(list => list)                  // calendars
+            .SelectMany(loc => loc.Value.Values) // weekday
+            .SelectMany(week => week.Values) // shift
+            .SelectMany(list => list) // calendars
             .ToList();
         foreach (var item in shift)
         {
@@ -574,12 +731,13 @@ public static class ReadExcelUtils
                 });
             }
 
-            var list = calendars.Where(i => item.Key.EqualsIgnoreCase(i.Shift) && location.EqualsIgnoreCase(i.Location)).ToList();
+            var list = calendars.Where(i => item.Key.EqualsIgnoreCase(i.Shift) && location.EqualsIgnoreCase(i.Location))
+                .ToList();
             int maxRegistrations = list
                 .Select(c => c.Registrations.Count)
                 .DefaultIfEmpty(3)
                 .Max();
-            worksheet.Cells[rowBegin , columnBegin].PutValue(item.Key);
+            worksheet.Cells[rowBegin, columnBegin].PutValue(item.Key);
             worksheet.Cells.Merge(rowBegin, 1, maxRegistrations, 1);
             worksheet.Cells[rowBegin, columnBegin].SetStyle(GetStyle(worksheet.Cells[rowBegin, columnBegin]));
             rowBegin += maxRegistrations;
@@ -588,10 +746,13 @@ public static class ReadExcelUtils
         worksheet.Cells[startRow, 0].PutValue(location);
         worksheet.Cells.Merge(startRow, 0, rowBegin - startRow, 1);
         worksheet.Cells[startRow, 0].SetStyle(GetStyle(worksheet.Cells[startRow, 0]));
-        BorderRange(workbook, $"{CellsHelper.ColumnIndexToName(0)}{rowTitle}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{rowBegin}",indexSheet);
+        BorderRange(workbook,
+            $"{CellsHelper.ColumnIndexToName(0)}{rowTitle}:{CellsHelper.ColumnIndexToName(weekDate.Count + 1)}{rowBegin}",
+            indexSheet);
         return (weekPosition, locationShift);
     }
-    private static void BorderRange(Workbook workbook,string address, int indexSheet)
+
+    private static void BorderRange(Workbook workbook, string address, int indexSheet)
     {
         Range range = workbook.Worksheets.CreateRange(address, indexSheet);
         Style style = workbook.CreateStyle();
@@ -602,7 +763,8 @@ public static class ReadExcelUtils
         StyleFlag flag = new StyleFlag { Borders = true };
         range.ApplyStyle(style, flag);
     }
-    private static Style GetStyle(Cell cell,bool isCenter = true, Color? colour = null)
+
+    private static Style GetStyle(Cell cell, bool isCenter = true, Color? colour = null)
     {
         Style style = cell.GetStyle();
         if (isCenter)
@@ -610,6 +772,7 @@ public static class ReadExcelUtils
             style.HorizontalAlignment = TextAlignmentType.Center;
             style.VerticalAlignment = TextAlignmentType.Center;
         }
+
         style.Pattern = BackgroundType.Solid;
         style.ForegroundColor = colour ?? Color.White;
         style.Font.Color = Color.Black;
@@ -632,7 +795,7 @@ public static class ReadExcelUtils
             cell.SetStyle(GetStyle(cell));
         }
 
-        int startRow = rowBegin ;
+        int startRow = rowBegin;
 
         foreach (var item in shift)
         {
@@ -652,7 +815,7 @@ public static class ReadExcelUtils
                 });
             }
 
-            worksheet.Cells[rowBegin , columnBegin].PutValue(item.Key);
+            worksheet.Cells[rowBegin, columnBegin].PutValue(item.Key);
             worksheet.Cells.Merge(rowBegin, 1, 3, 1);
             worksheet.Cells[rowBegin, columnBegin].SetStyle(GetStyle(worksheet.Cells[rowBegin, columnBegin]));
             rowBegin += 3;
@@ -695,10 +858,10 @@ public static class ReadExcelUtils
 
                             // số giờ làm phải đạt mốc mới đươc só tiền tương ứng. nếu được 40k thì +2 trong tháng
                             var numberAllow = employee.GetAllowance(hourInTimeWork);
-                            allowInMonth +=numberAllow / ALLOWANCE;
+                            allowInMonth += numberAllow / ALLOWANCE;
                             totalHours += hourInTimeWork;
                             worksheet.Cells[rowIndex, index].PutValue(hourInTimeWork);
-                            var holiday = holidays.FirstOrDefault(i=> time.GetTimeInTitle().GetHoliday(i.Day));
+                            var holiday = holidays.FirstOrDefault(i => time.GetTimeInTitle().GetHoliday(i.Day));
                             if (holiday != null)
                             {
                                 bonus += (holiday.Bonus - 1) * hourInTimeWork;
@@ -711,7 +874,8 @@ public static class ReadExcelUtils
                     }
                     catch (Exception e)
                     {
-                        _logger.Error($"Error when execute WriteSalary, file path {filePath}, sheet {worksheet.Name}, time {time}, employee {employee.Name}. Error : {e}");
+                        _logger.Error(
+                            $"Error when execute WriteSalary, file path {filePath}, sheet {worksheet.Name}, time {time}, employee {employee.Name}. Error : {e}");
                     }
                 }
             }
@@ -719,12 +883,15 @@ public static class ReadExcelUtils
             foreach (var item in titleSalary)
             {
                 worksheet.Cells[rowIndex, salaryTitleAndPosition.position[item]]
-                    .PutValue(CalculateValue(item, totalHours,bonus, employee.Salary, startTime, allowInMonth));
+                    .PutValue(CalculateValue(item, totalHours, bonus, employee.Salary, startTime, allowInMonth));
             }
 
             rowIndex++;
         }
-        BorderRange(workBook, $"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(salaryTitleAndPosition.title.Count -1)}{rowIndex}", worksheet.Index);
+
+        BorderRange(workBook,
+            $"{CellsHelper.ColumnIndexToName(0)}{1}:{CellsHelper.ColumnIndexToName(salaryTitleAndPosition.title.Count - 1)}{rowIndex}",
+            worksheet.Index);
         worksheet.AutoFitRows();
         worksheet.AutoFitColumns();
         workBook.Save(filePath);
@@ -732,18 +899,20 @@ public static class ReadExcelUtils
 
     private static List<Registration> ConvertListRegistration(List<Registration> value)
     {
-        var list =  new List<Registration>();
+        var list = new List<Registration>();
         foreach (var item in value.OrderByDescending(i => i.Shift))
         {
             if (item.Location.EqualsIgnoreCase(CommonMethod.PBC))
             {
                 list.Add(item);
-            } 
+            }
             else if (item.Location.EqualsIgnoreCase(CommonMethod.HV))
             {
                 if (item.Shift.EqualsIgnoreCase(CommonMethod.SpecialShiftAfternoon))
                 {
-                    if (value.Any(i => i.Shift.EqualsIgnoreCase(CommonMethod.SpecialShiftNight) && i.Location.EqualsIgnoreCase(item.Location)))
+                    if (value.Any(i =>
+                            i.Shift.EqualsIgnoreCase(CommonMethod.SpecialShiftNight) &&
+                            i.Location.EqualsIgnoreCase(item.Location)))
                     {
                         item.EndTime = item.EndTime.AddMinutes(-30);
                         list.Add(item);
@@ -758,12 +927,13 @@ public static class ReadExcelUtils
                     list.Add(item);
                 }
             }
-            
         }
+
         return list;
     }
 
-    private static string CalculateValue(string value, double totalHours, double bonus, int salary, DateTime? time, int allowInMonth)
+    private static string CalculateValue(string value, double totalHours, double bonus, int salary, DateTime? time,
+        int allowInMonth)
     {
         switch (value)
         {
@@ -772,7 +942,8 @@ public static class ReadExcelUtils
             case "Thưởng": return (bonus * salary).ToString("#,##0");
             case "Tổng tiền lương trong tháng": return (totalHours * salary).ToString("#,##0");
             case "Tổng tiền phụ cấp trong tháng": return (allowInMonth * ALLOWANCE).ToString("#,##0");
-            case "Tổng tiền thực nhận": return ((allowInMonth * ALLOWANCE) + (totalHours * salary + bonus * salary)).ToString("#,##0");
+            case "Tổng tiền thực nhận":
+                return ((allowInMonth * ALLOWANCE) + (totalHours * salary + bonus * salary)).ToString("#,##0");
             case "Tháng": return time.Value.ToString("MMM/yy");
             default: return string.Empty;
         }

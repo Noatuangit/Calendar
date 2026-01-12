@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Aspose.Cells;
 
 namespace Calendar;
@@ -66,6 +67,11 @@ public static class CommonMethod
         }
 
         return false;
+    }
+    public static T Clone<T>(this T source)
+    {
+        var json = JsonSerializer.Serialize(source);
+        return JsonSerializer.Deserialize<T>(json);
     }
     public static bool IsCompareTime(this DateTime sourceDate, DateTime targetDate)
     {

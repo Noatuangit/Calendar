@@ -24,7 +24,7 @@ public class CommonService
             i => i.GroupBy(i => i.ID).ToDictionary(i => i.Key, i => i.First()));
         var locationDic = locations.GroupBy(i => i.LocationId).ToDictionary(i => i.Key,
             i => i.GroupBy(i => i.Shift).ToDictionary(i => i.Key, i => i.First()));
-        var (filePath, registrations) = ReadExcelUtils.ReadFile(path, employees, locations, date, RegistrationWrong);
+        var (filePath, registrations) = ReadExcelUtils.ReadFile(path, employees, locations, date);
         var registrationDic = registrations.GroupBy(i => i.Weekday) .ToDictionary(i => i.Key, i => i.ToList());
         var listCalendar = new List<WorkCalendar>();
         foreach (var (locationId, shiftLocation) in locationDic)
