@@ -77,6 +77,6 @@ public class CommonService
     public void ExecuteMainSalaryService(string folder, DateTime? startTime, DateTime? endTime)
     {
            var (filePath, registrations) = ReadExcelUtils.ReadFileCalendar(folder, employees, startTime, endTime);
-           ReadExcelUtils.WriteSalary(filePath, registrations,TitleSalary,employees,startTime,endTime,holidays);
+           ReadExcelUtils.WriteSalary(filePath, registrations,TitleSalary,locations,employees,startTime,endTime,holidays);
     }
 }

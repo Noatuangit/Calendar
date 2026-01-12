@@ -827,7 +827,7 @@ public static class ReadExcelUtils
         return (weekPosition, locationShift);
     }
 
-    public static void WriteSalary(string filePath, List<Registration> registrations, List<string> titleSalary,
+    public static void WriteSalary(string filePath, List<Registration> registrations, List<string> titleSalary, List<Location> locations,
         List<Employee> employees, DateTime? startTime, DateTime? endTime, List<Holiday> holidays)
     {
         var registrationDic = registrations.GroupBy(x => x.ID)
@@ -840,32 +840,38 @@ public static class ReadExcelUtils
         var rowIndex = 1;
         foreach (var employee in employees)
         {
-            double totalHours = 0;
-            double bonus = 0;
+            double totalHours = 0D;
+            double bonus = 0D;
+            var allowInMonth = 0D;
             worksheet.Cells[rowIndex, 0].PutValue(employee.ID);
             worksheet.Cells[rowIndex, 1].PutValue(employee.Name);
-            var allowInMonth = 0;
             if (registrationDic.TryGetValue(employee.ID, out var registration))
             {
                 foreach (var (time, index) in salaryTitleAndPosition.position)
                 {
                     try
                     {
-                        if (registration.TryGetValue(time, out var list))
+                        if (registration.TryGetValue(time, out var registrationInTime))
                         {
-                            list = ConvertListRegistration(list);
-                            var hourInTimeWork = list.Sum(i => i.GetTimeDifference());
-
-                            // số giờ làm phải đạt mốc mới đươc só tiền tương ứng. nếu được 40k thì +2 trong tháng
-                            var numberAllow = employee.GetAllowance(hourInTimeWork);
-                            allowInMonth += numberAllow / ALLOWANCE;
-                            totalHours += hourInTimeWork;
-                            worksheet.Cells[rowIndex, index].PutValue(hourInTimeWork);
-                            var holiday = holidays.FirstOrDefault(i => time.GetTimeInTitle().GetHoliday(i.Day));
-                            if (holiday != null)
+                            var byLocation = registrationInTime.GroupBy(i => i.Location).ToDictionary(i => i.Key, i => i.ToList());
+                            var hourInTimeWork = 0D;
+                            foreach (var (location , list) in byLocation)
                             {
-                                bonus += (holiday.Bonus - 1) * hourInTimeWork;
+                                var listAfterCheckTime = ConvertListRegistration(list);
+                                 hourInTimeWork += listAfterCheckTime.Sum(i => i.GetTimeDifference());
+                                var locationWork = locations.FirstOrDefault(l => l.LocationId.EqualsIgnoreCase(location));
+                                // số giờ làm phải đạt mốc mới đươc só tiền tương ứng. nếu được 40k thì +2 trong tháng
+                                var numberAllow = locationWork.GetAllowance(listAfterCheckTime.Sum(i => i.GetTimeDifference()));
+                                allowInMonth += numberAllow / ALLOWANCE;
+                                totalHours += listAfterCheckTime.Sum(i => i.GetTimeDifference());
+                                worksheet.Cells[rowIndex, index].PutValue(hourInTimeWork);
+                                var holiday = holidays.FirstOrDefault(i => time.GetTimeInTitle().GetHoliday(i.Day));
+                                if (holiday != null)
+                                {
+                                    bonus += (holiday.Bonus - 1) * hourInTimeWork;
+                                }
                             }
+                           
                         }
                         else
                         {
@@ -933,7 +939,7 @@ public static class ReadExcelUtils
     }
 
     private static string CalculateValue(string value, double totalHours, double bonus, int salary, DateTime? time,
-        int allowInMonth)
+        double allowInMonth)
     {
         switch (value)
         {
