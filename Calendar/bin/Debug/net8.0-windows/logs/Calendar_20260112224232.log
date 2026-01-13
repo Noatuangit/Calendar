@@ -1,0 +1,15 @@
+{"Level":"INFO","DateTime":"2026-01-12 22:42:32,723+07:00","Thread":"1","Message":"Begin read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:32,849+07:00","Thread":"1","Message":"End read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:39,365+07:00","Thread":"1","Message":"Begin read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:39,385+07:00","Thread":"1","Message":"End read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:44,018+07:00","Thread":"1","Message":"Begin read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:44,030+07:00","Thread":"1","Message":"End read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:48,356+07:00","Thread":"1","Message":"Begin read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:42:48,363+07:00","Thread":"1","Message":"End read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,697+07:00","Thread":"1","Message":"Begin read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,708+07:00","Thread":"1","Message":"In sheet Calendar-29122025 continue next sheet in file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,709+07:00","Thread":"1","Message":"In sheet Calendar-05012026 continue next sheet in file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,710+07:00","Thread":"1","Message":"In sheet Calendar-12012026 continue next sheet in file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,711+07:00","Thread":"1","Message":"In sheet Calendar-19012026 continue next sheet in file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,712+07:00","Thread":"1","Message":"In sheet Calendar-26012026 continue next sheet in file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}
+{"Level":"INFO","DateTime":"2026-01-12 22:43:07,712+07:00","Thread":"1","Message":"End read file path C:\\Users\\USER\\Desktop\\Calendar\\Calendar (1).xlsm "}

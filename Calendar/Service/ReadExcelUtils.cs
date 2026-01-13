@@ -183,16 +183,6 @@ public static class ReadExcelUtils
             : DateTime.MinValue;
     }
 
-    private static DateTime? GetTimeInTitle(this string title)
-    {
-        return DateTime.TryParseExact(title,
-            "dd/MMM/yyyy",
-            CultureInfo.InvariantCulture, DateTimeStyles.None,
-            out var time)
-            ? time
-            : DateTime.MinValue;
-    }
-
     private static bool IsCalendarNeedRead(Worksheet sheet, DateTime? startDate, DateTime? endDate)
     {
         var dateInCalendar = GetTimeInSheet(sheet.Name);
@@ -268,44 +258,7 @@ public static class ReadExcelUtils
                                 {
                                     var instanceClone = instance.Clone();
                                     instanceClone.Shift = location.Shift;
-                                    if (instanceClone.EndTime == DateTime.MinValue &&
-                                        instanceClone.StartTime == DateTime.MinValue)
-                                    {
-                                        if (location != null)
-                                        {
-                                            instanceClone.ID = employee.ID;
-                                            instanceClone.DateWorked = date.GetTime(instanceClone.Weekday);
-                                            instanceClone.EndTime = new DateTime(instanceClone.DateWorked.Year,
-                                                instanceClone.DateWorked.Month,
-                                                instanceClone.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
-                                                location.EndTime.Second);
-                                            instanceClone.StartTime = new DateTime(instanceClone.DateWorked.Year,
-                                                instanceClone.DateWorked.Month,
-                                                instanceClone.DateWorked.Day, location.StartTime.Hour,
-                                                location.StartTime.Minute,
-                                                location.StartTime.Second);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        instanceClone.ID = employee.ID;
-                                        instanceClone.DateWorked = date.GetTime(instanceClone.Weekday);
-                                        instanceClone.EndTime = new DateTime(instanceClone.DateWorked.Year,
-                                            instanceClone.DateWorked.Month,
-                                            instanceClone.DateWorked.Day, instanceClone.EndTime.Hour, instanceClone.EndTime.Minute,
-                                            instanceClone.EndTime.Second);
-                                        instanceClone.StartTime = new DateTime(instanceClone.DateWorked.Year,
-                                            instanceClone.DateWorked.Month,
-                                            instanceClone.DateWorked.Day, instanceClone.StartTime.Hour, instanceClone.StartTime.Minute,
-                                            instanceClone.StartTime.Second);
-                                        if (location != null &&
-                                            (!location.StartTime.IsCompareTime(instanceClone.StartTime) ||
-                                             !location.EndTime.IsCompareTime(instanceClone.EndTime)))
-                                        {
-                                            instanceClone.Status = RegistrationStatus.BreakShift;
-                                        }
-                                    }
-
+                                    instanceClone.ConvertTime(location, date, employee);
                                     result.Add(instanceClone);
                                 }
                             }
@@ -313,46 +266,13 @@ public static class ReadExcelUtils
                             {
                                 var location = locations.FirstOrDefault(x =>
                                     x.LocationId.EqualsIgnoreCase(instance.Location) && x.Shift.Equals(instance.Shift));
-                                if (instance.EndTime == DateTime.MinValue && instance.StartTime == DateTime.MinValue)
-                                {
-                                    if (location != null)
-                                    {
-                                        instance.ID = employee.ID;
-                                        instance.DateWorked = date.GetTime(instance.Weekday);
-                                        instance.EndTime = new DateTime(instance.DateWorked.Year,
-                                            instance.DateWorked.Month,
-                                            instance.DateWorked.Day, location.EndTime.Hour, location.EndTime.Minute,
-                                            location.EndTime.Second);
-                                        instance.StartTime = new DateTime(instance.DateWorked.Year,
-                                            instance.DateWorked.Month,
-                                            instance.DateWorked.Day, location.StartTime.Hour, location.StartTime.Minute,
-                                            location.StartTime.Second);
-                                    }
-                                }
-                                else
-                                {
-                                    instance.ID = employee.ID;
-                                    instance.DateWorked = date.GetTime(instance.Weekday);
-                                    instance.EndTime = new DateTime(instance.DateWorked.Year, instance.DateWorked.Month,
-                                        instance.DateWorked.Day, instance.EndTime.Hour, instance.EndTime.Minute,
-                                        instance.EndTime.Second);
-                                    instance.StartTime = new DateTime(instance.DateWorked.Year,
-                                        instance.DateWorked.Month,
-                                        instance.DateWorked.Day, instance.StartTime.Hour, instance.StartTime.Minute,
-                                        instance.StartTime.Second);
-                                    if (location != null && (!location.StartTime.IsCompareTime(instance.StartTime) ||
-                                                             !location.EndTime.IsCompareTime(instance.EndTime)))
-                                    {
-                                        instance.Status = RegistrationStatus.BreakShift;
-                                    }
-                                }
-
+                                instance.ConvertTime(location, date, employee);
                                 result.Add(instance);
                             }
 
                             #endregion
 
-                            #region old logic
+                            #region Old logic
 
                             // var instance = CommonMethod.GetPropertyInstance(worksheet.Name, row, position) as Registration;
                             // instance.Index = row.Index;

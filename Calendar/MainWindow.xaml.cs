@@ -57,8 +57,8 @@ public partial class MainWindow : Window
     }
     private void BtnGenerate_Click(object sender, RoutedEventArgs e)
     {
-        // var folder = txtFolder.Text;
-        var folder = "C:\\Users\\USER\\Desktop\\Calendar";
+        var folder = txtFolder.Text;
+        // var folder = "C:\\Users\\USER\\Desktop\\Calendar";
         var commonService = new CommonService();
         try
         {

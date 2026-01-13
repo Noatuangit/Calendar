@@ -58,25 +58,9 @@ public static class CommonMethod
         return $"{name}:({time})";
     }
 
-    public static bool GetHoliday(this DateTime? sourceDate, DateTime? targetDate)
-    {
-        if (sourceDate.HasValue && targetDate.HasValue)
-        {
-            if (sourceDate.Value.Day == targetDate.Value.Day &&
-                sourceDate.Value.Month == targetDate.Value.Month) return true;
-        }
+ 
+ 
 
-        return false;
-    }
-    public static T Clone<T>(this T source)
-    {
-        var json = JsonSerializer.Serialize(source);
-        return JsonSerializer.Deserialize<T>(json);
-    }
-    public static bool IsCompareTime(this DateTime sourceDate, DateTime targetDate)
-    {
-      return sourceDate.Hour == targetDate.Hour && sourceDate.Minute == targetDate.Minute;
-    }
     public static List<WorkCalendar> GetRegistrationInWeekDayAndShift(this List<Registration> registrations,
         string weekday, Dictionary<string, Location> locations, DateTime? date, string location,
         List<Employee> employees)
